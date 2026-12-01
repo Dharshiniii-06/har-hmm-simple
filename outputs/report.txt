@@ -1,0 +1,13 @@
+Overall Accuracy : 93.89%
+Macro Precision  : 94.34%
+Macro Recall     : 93.79%
+Macro F1-Score   : 93.81%
+
+Activity              Precision     Recall   F1-Score    Support
+----------------------------------------------------------------
+Walking                  0.9979     0.9516     0.9742        496
+Walking Upstairs         0.9376     0.9894     0.9628        471
+Walking Downstairs       0.9360     0.9405     0.9382        420
+Sitting                  0.9623     0.7800     0.8616        491
+Standing                 0.8358     0.9662     0.8963        532
+Laying                   0.9908     1.0000     0.9954        537

@@ -1,0 +1,15 @@
+# Ignore the large raw UCI HAR dataset (~269 MB); step1_load_data.py downloads it automatically
+data/
+
+# Python cache & virtual environments
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
