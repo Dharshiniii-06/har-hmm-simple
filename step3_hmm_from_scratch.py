@@ -45,8 +45,16 @@ def estimate_gaussian_emissions(feature_sequences, label_sequences, n_states, re
 
     for state in range(n_states):
         X_state = X_all[y_all == state]
+        if len(X_state) == 0:
+            raise ValueError(
+                f"No training samples found for activity index {state}. "
+                "Please ensure every activity class appears in the training split."
+            )
         mean = np.mean(X_state, axis=0)
-        cov = np.cov(X_state, rowvar=False) + reg_covar * np.eye(n_features)
+        if len(X_state) == 1:
+            cov = reg_covar * np.eye(n_features)
+        else:
+            cov = np.atleast_2d(np.cov(X_state, rowvar=False)) + reg_covar * np.eye(n_features)
 
         # Precompute determinant and inverse so Viterbi decoding is clean and fast
         sign, log_det = np.linalg.slogdet(cov)
