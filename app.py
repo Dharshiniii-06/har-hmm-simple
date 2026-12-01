@@ -295,6 +295,7 @@ def run_pipeline_cached(
     pca_variance,
     use_pca,
     reg_covar,
+    smoothing,
 ):
     """Preprocess data, train Gaussian HMM, run Viterbi, and compute all metrics."""
     # source_tag ensures Streamlit cache separates default vs uploaded datasets cleanly
@@ -307,6 +308,7 @@ def run_pipeline_cached(
         data["train_y_seqs"],
         n_states=n_states,
         reg_covar=reg_covar,
+        smoothing=smoothing,
     )
     pred_y_seqs = predict_sequences(data["test_X_seqs"], model)
 
@@ -400,7 +402,7 @@ def plot_transition_matrix(transition_matrix, activity_names, palette, is_dark):
 
 
 def plot_initial_probabilities(pi, activity_names, palette):
-    fig, ax = plt.subplots(figsize=(10, 3.0))
+    fig, ax = plt.subplots(figsize=(6.4, 3.6))
     colors = [
         ACTIVITY_COLORS.get(name.strip().lower(), palette["accent"])
         for name in activity_names
@@ -408,9 +410,10 @@ def plot_initial_probabilities(pi, activity_names, palette):
     bars = ax.bar(activity_names, pi, color=colors, width=0.55)
     ax.set(
         ylabel="Probability π",
-        title="Initial State Probability Distribution (π)",
-        ylim=(0, max(float(np.max(pi)) * 1.22, 0.2)),
+        title="Initial State Distribution (π)",
+        ylim=(0, max(float(np.max(pi)) * 1.24, 0.2)),
     )
+    plt.setp(ax.get_xticklabels(), rotation=22, ha="right", fontsize=8.5)
     ax.grid(axis="y", color=palette["grid"], linestyle="--", alpha=0.6)
     for bar, val in zip(bars, pi):
         ax.text(
@@ -423,6 +426,33 @@ def plot_initial_probabilities(pi, activity_names, palette):
             fontsize=8.5,
             fontweight="bold",
         )
+    style_matplotlib_axes(fig, ax, palette)
+    fig.tight_layout()
+    return fig
+
+
+def plot_actual_vs_predicted_counts(cm, activity_names, palette):
+    actual_counts = np.sum(cm, axis=1)
+    pred_counts = np.sum(cm, axis=0)
+    x = np.arange(len(activity_names))
+    width = 0.36
+
+    fig, ax = plt.subplots(figsize=(6.4, 3.6))
+    ax.bar(x - width / 2, actual_counts, width, label="Actual", color=palette["actual_line"])
+    ax.bar(x + width / 2, pred_counts, width, label="Predicted", color=palette["pred_line"])
+    ax.set(
+        xticks=x,
+        xticklabels=activity_names,
+        ylabel="Window Count",
+        title="Actual vs. Predicted Counts (Test Set)",
+    )
+    plt.setp(ax.get_xticklabels(), rotation=22, ha="right", fontsize=8.5)
+    ax.grid(axis="y", color=palette["grid"], linestyle="--", alpha=0.6)
+    legend = ax.legend(frameon=True)
+    legend.get_frame().set_facecolor(palette["card_bg"])
+    legend.get_frame().set_edgecolor(palette["card_border"])
+    for text in legend.get_texts():
+        text.set_color(palette["text"])
     style_matplotlib_axes(fig, ax, palette)
     fig.tight_layout()
     return fig
@@ -642,6 +672,14 @@ def main():
             options=[1e-3, 1e-2, 5e-2, 1e-1],
             value=1e-2,
         )
+        smoothing = st.slider(
+            "Transition & Initial Smoothing (α)",
+            min_value=0.1,
+            max_value=10.0,
+            value=1.0,
+            step=0.1,
+            help="Laplace smoothing α applied to initial (π) and transition (A) counts.",
+        )
 
     palette = get_theme_palette(is_dark)
     apply_theme_css(palette, is_dark)
@@ -674,6 +712,7 @@ def main():
             pca_variance=pca_variance,
             use_pca=use_pca,
             reg_covar=reg_covar,
+            smoothing=smoothing,
         )
     except Exception as exc:
         st.error(f"Could not train HMM on the uploaded dataset: {exc}")
@@ -686,22 +725,57 @@ def main():
     n_train_windows = sum(len(s) for s in data["train_X_seqs"])
     n_test_windows = sum(len(s) for s in data["test_X_seqs"])
 
+    # Track previous run so KPI cards show live deltas when sliders change
+    curr_sig = (source_tag, use_pca, pca_variance, reg_covar, smoothing)
+    prev = st.session_state.get("prev_hmm_summary")
+    if prev is not None and prev["sig"] != curr_sig:
+        st.session_state["last_delta"] = {
+            "acc": (metrics["accuracy"] - prev["acc"]) * 100,
+            "prec": (metrics["macro_precision"] - prev["prec"]) * 100,
+            "rec": (metrics["macro_recall"] - prev["rec"]) * 100,
+            "f1": (metrics["macro_f1"] - prev["f1"]) * 100,
+            "dims": data["n_components"] - prev["dims"],
+        }
+    st.session_state["prev_hmm_summary"] = {
+        "sig": curr_sig,
+        "acc": metrics["accuracy"],
+        "prec": metrics["macro_precision"],
+        "rec": metrics["macro_recall"],
+        "f1": metrics["macro_f1"],
+        "dims": data["n_components"],
+    }
+    deltas = st.session_state.get("last_delta", {})
+
+    def _fmt_delta(val, suffix="%"):
+        if val is None or abs(val) < 1e-6:
+            return f"<span style='color:{palette['muted']}; font-size:0.76rem;'>no change</span>"
+        color = "#10B981" if val > 0 else "#F43F5E"
+        sign = "+" if val > 0 else ""
+        return f"<span style='color:{color}; font-size:0.76rem; font-weight:600;'>{sign}{val:.2f}{suffix} vs prev</span>"
+
+    def _fmt_dim_delta(val):
+        if val is None or val == 0:
+            return f"<span style='color:{palette['muted']}; font-size:0.76rem;'>no change</span>"
+        sign = "+" if val > 0 else ""
+        return f"<span style='color:{palette['accent']}; font-size:0.76rem; font-weight:600;'>{sign}{val} dims vs prev</span>"
+
     # Top KPI cards
     k1, k2, k3, k4, k5 = st.columns(5)
     kpis = [
-        (k1, "Overall Accuracy", f"{metrics['accuracy'] * 100:.2f}%"),
-        (k2, "Macro Precision", f"{metrics['macro_precision'] * 100:.2f}%"),
-        (k3, "Macro Recall", f"{metrics['macro_recall'] * 100:.2f}%"),
-        (k4, "Macro F1-Score", f"{metrics['macro_f1'] * 100:.2f}%"),
-        (k5, "Features (PCA / Raw)", f"{data['n_components']} / {n_orig_features}"),
+        (k1, "Overall Accuracy", f"{metrics['accuracy'] * 100:.2f}%", _fmt_delta(deltas.get("acc"))),
+        (k2, "Macro Precision", f"{metrics['macro_precision'] * 100:.2f}%", _fmt_delta(deltas.get("prec"))),
+        (k3, "Macro Recall", f"{metrics['macro_recall'] * 100:.2f}%", _fmt_delta(deltas.get("rec"))),
+        (k4, "Macro F1-Score", f"{metrics['macro_f1'] * 100:.2f}%", _fmt_delta(deltas.get("f1"))),
+        (k5, "Features (PCA / Raw)", f"{data['n_components']} / {n_orig_features}", _fmt_dim_delta(deltas.get("dims"))),
     ]
-    for col, label, value in kpis:
+    for col, label, value, delta_html in kpis:
         with col:
             st.markdown(
                 f"""
                 <div class="kpi-card">
                     <div class="kpi-label">{label}</div>
                     <div class="kpi-value">{value}</div>
+                    <div style="margin-top:0.25rem;">{delta_html}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -710,7 +784,8 @@ def main():
     st.caption(
         f"Train: **{n_train_windows:,}** windows across **{len(data['train_subjects'])}** sequence(s) · "
         f"Test: **{n_test_windows:,}** windows across **{len(data['test_subjects'])}** sequence(s) · "
-        f"Explained Variance: **{data['kept_variance'] * 100:.2f}%**"
+        f"Explained Variance: **{data['kept_variance'] * 100:.2f}%** · "
+        f"Smoothing α: **{smoothing:.1f}**"
     )
 
     # Activity cards with precise illustrations
@@ -729,6 +804,10 @@ def main():
     )
 
     with tab_matrices:
+        st.caption(
+            "Confusion Matrix & Predicted Counts respond to PCA, Covariance Regularization, and Smoothing α. "
+            "Transition Matrix (A) and Initial Distribution (π) depend on sequence labels and Smoothing α."
+        )
         col_left, col_right = st.columns(2)
         with col_left:
             fig_cm = plot_confusion_matrix(
@@ -741,9 +820,17 @@ def main():
             st.pyplot(fig_tm, use_container_width=True)
             plt.close(fig_tm)
 
-        fig_pi = plot_initial_probabilities(model["pi"], activity_names, palette)
-        st.pyplot(fig_pi, use_container_width=True)
-        plt.close(fig_pi)
+        c_bot1, c_bot2 = st.columns(2)
+        with c_bot1:
+            fig_counts = plot_actual_vs_predicted_counts(
+                metrics["confusion_matrix"], activity_names, palette
+            )
+            st.pyplot(fig_counts, use_container_width=True)
+            plt.close(fig_counts)
+        with c_bot2:
+            fig_pi = plot_initial_probabilities(model["pi"], activity_names, palette)
+            st.pyplot(fig_pi, use_container_width=True)
+            plt.close(fig_pi)
 
     with tab_viterbi:
         test_subjects = data["test_subjects"]

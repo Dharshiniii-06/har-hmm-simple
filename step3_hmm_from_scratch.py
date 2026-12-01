@@ -95,10 +95,10 @@ def compute_log_emission_probs(X_seq, emissions):
     return log_B
 
 
-def train_hmm(train_X_seqs, train_y_seqs, n_states, reg_covar=1e-2):
+def train_hmm(train_X_seqs, train_y_seqs, n_states, reg_covar=1e-2, smoothing=1.0):
     """Train the HMM lambda = (A, B, pi) using supervised parameter estimation."""
-    pi = estimate_initial_probabilities(train_y_seqs, n_states)
-    A = estimate_transition_matrix(train_y_seqs, n_states)
+    pi = estimate_initial_probabilities(train_y_seqs, n_states, smoothing=smoothing)
+    A = estimate_transition_matrix(train_y_seqs, n_states, smoothing=smoothing)
     emissions = estimate_gaussian_emissions(train_X_seqs, train_y_seqs, n_states, reg_covar)
 
     return {
