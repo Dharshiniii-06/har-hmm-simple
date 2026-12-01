@@ -17,7 +17,7 @@ def download_dataset_if_missing(data_dir):
     data_path = Path(data_dir)
     dataset_path = data_path / "UCI HAR Dataset"
 
-    if dataset_path.exists():
+    if (dataset_path / "train" / "X_train.txt").exists():
         return dataset_path
 
     data_path.mkdir(parents=True, exist_ok=True)
@@ -34,6 +34,10 @@ def download_dataset_if_missing(data_dir):
     if inner_zip.exists():
         with zipfile.ZipFile(inner_zip, "r") as zf:
             zf.extractall(data_path)
+        inner_zip.unlink()
+
+    if outer_zip.exists():
+        outer_zip.unlink()
 
     return dataset_path
 
