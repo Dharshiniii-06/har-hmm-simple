@@ -1,4 +1,4 @@
-# Human Activity Recognition Using Hidden Markov Model (Simple Python From Scratch)
+# Human Activity Recognition Using Hidden Markov Model 
 
 A clean, beginner-friendly implementation of **Human Activity Recognition (HAR)** using a **Supervised Gaussian Hidden Markov Model (HMM)** and the **Viterbi algorithm** built completely from scratch with simple Python and NumPy (no `hmmlearn`, `scikit-learn`, or `scipy` black boxes).
 
