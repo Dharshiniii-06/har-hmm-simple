@@ -50,41 +50,26 @@ st.set_page_config(
 )
 
 
-def get_theme_palette(is_dark):
-    """Return consistent color tokens for CSS and Matplotlib charts."""
-    if is_dark:
-        return {
-            "bg": "#0B1120",
-            "sidebar_bg": "#111827",
-            "card_bg": "#162033",
-            "card_border": "#263449",
-            "text": "#F1F5F9",
-            "muted": "#94A3B8",
-            "accent": "#38BDF8",
-            "accent_soft": "rgba(56, 189, 248, 0.14)",
-            "plot_bg": "#162033",
-            "grid": "#293548",
-            "actual_line": "#38BDF8",
-            "pred_line": "#F59E0B",
-        }
+def get_theme_palette():
+    """Return consistent pure-black dark mode color tokens for CSS and Matplotlib."""
     return {
-        "bg": "#F8FAFC",
-        "sidebar_bg": "#FFFFFF",
-        "card_bg": "#FFFFFF",
-        "card_border": "#E2E8F0",
-        "text": "#0F172A",
-        "muted": "#64748B",
-        "accent": "#2563EB",
-        "accent_soft": "rgba(37, 99, 235, 0.10)",
-        "plot_bg": "#FFFFFF",
-        "grid": "#E2E8F0",
-        "actual_line": "#2563EB",
-        "pred_line": "#EA580C",
+        "bg": "#000000",
+        "sidebar_bg": "#060608",
+        "card_bg": "#0D0D10",
+        "card_border": "#222228",
+        "text": "#FFFFFF",
+        "muted": "#A1A1AA",
+        "accent": "#38BDF8",
+        "accent_soft": "rgba(56, 189, 248, 0.14)",
+        "plot_bg": "#0D0D10",
+        "grid": "#242429",
+        "actual_line": "#38BDF8",
+        "pred_line": "#F59E0B",
     }
 
 
-def apply_theme_css(palette, is_dark):
-    """Inject clean, modern CSS styling matching the selected Light or Dark theme."""
+def apply_theme_css(palette):
+    """Inject sleek pure-black dark mode CSS styling."""
     st.markdown(
         f"""
         <style>
@@ -237,7 +222,7 @@ def apply_theme_css(palette, is_dark):
             color: {palette['text']};
         }}
         header[data-testid="stHeader"] {{
-            background: {'rgba(11, 17, 32, 0.85)' if is_dark else 'rgba(248, 250, 252, 0.85)'};
+            background: rgba(0, 0, 0, 0.90);
         }}
         </style>
         """,
@@ -332,11 +317,10 @@ def style_matplotlib_axes(fig, ax, palette):
         spine.set_edgecolor(palette["card_border"])
 
 
-def plot_confusion_matrix(cm, activity_names, palette, is_dark):
+def plot_confusion_matrix(cm, activity_names, palette):
     n_classes = len(activity_names)
     fig, ax = plt.subplots(figsize=(6.4, 5.2))
-    cmap = "YlGnBu" if is_dark else "Blues"
-    im = ax.imshow(cm, cmap=cmap)
+    im = ax.imshow(cm, cmap="YlGnBu")
     cbar = ax.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
     cbar.ax.tick_params(colors=palette["muted"])
 
@@ -356,10 +340,7 @@ def plot_confusion_matrix(cm, activity_names, palette, is_dark):
     for i in range(n_classes):
         for j in range(n_classes):
             val = cm[i, j]
-            if is_dark:
-                color = "#0F172A" if val > thresh else "#F1F5F9"
-            else:
-                color = "#FFFFFF" if val > thresh else "#0F172A"
+            color = "#000000" if val > thresh else "#FFFFFF"
             ax.text(j, i, str(val), ha="center", va="center", color=color, fontsize=9, fontweight="bold")
 
     style_matplotlib_axes(fig, ax, palette)
@@ -367,11 +348,10 @@ def plot_confusion_matrix(cm, activity_names, palette, is_dark):
     return fig
 
 
-def plot_transition_matrix(transition_matrix, activity_names, palette, is_dark):
+def plot_transition_matrix(transition_matrix, activity_names, palette):
     n_classes = len(activity_names)
     fig, ax = plt.subplots(figsize=(6.4, 5.2))
-    cmap = "viridis" if is_dark else "Greens"
-    im = ax.imshow(transition_matrix, cmap=cmap, vmin=0, vmax=1)
+    im = ax.imshow(transition_matrix, cmap="viridis", vmin=0, vmax=1)
     cbar = ax.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
     cbar.ax.tick_params(colors=palette["muted"])
 
@@ -390,10 +370,7 @@ def plot_transition_matrix(transition_matrix, activity_names, palette, is_dark):
     for i in range(n_classes):
         for j in range(n_classes):
             val = transition_matrix[i, j]
-            if is_dark:
-                color = "#0F172A" if val > 0.55 else "#F1F5F9"
-            else:
-                color = "#FFFFFF" if val > 0.50 else "#0F172A"
+            color = "#000000" if val > 0.55 else "#FFFFFF"
             ax.text(j, i, f"{val:.2f}", ha="center", va="center", color=color, fontsize=8.5)
 
     style_matplotlib_axes(fig, ax, palette)
@@ -556,15 +533,8 @@ def render_pose_box(title, activity_name, palette):
 
 
 def main():
-    if "dark_mode" not in st.session_state:
-        st.session_state["dark_mode"] = True
-
     # Sidebar controls
     with st.sidebar:
-        st.header("Appearance")
-        is_dark = st.toggle("Dark Theme", key="dark_mode")
-
-        st.divider()
         st.header("Dataset Source")
         dataset_mode = st.radio(
             "Choose Dataset",
@@ -681,8 +651,8 @@ def main():
             help="Laplace smoothing α applied to initial (π) and transition (A) counts.",
         )
 
-    palette = get_theme_palette(is_dark)
-    apply_theme_css(palette, is_dark)
+    palette = get_theme_palette()
+    apply_theme_css(palette)
 
     if raw_data is None:
         raw_data = get_default_uci_data()
@@ -811,12 +781,12 @@ def main():
         col_left, col_right = st.columns(2)
         with col_left:
             fig_cm = plot_confusion_matrix(
-                metrics["confusion_matrix"], activity_names, palette, is_dark
+                metrics["confusion_matrix"], activity_names, palette
             )
             st.pyplot(fig_cm, use_container_width=True)
             plt.close(fig_cm)
         with col_right:
-            fig_tm = plot_transition_matrix(model["A"], activity_names, palette, is_dark)
+            fig_tm = plot_transition_matrix(model["A"], activity_names, palette)
             st.pyplot(fig_tm, use_container_width=True)
             plt.close(fig_tm)
 
